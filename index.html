@@ -1,0 +1,958 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>이온결합 시뮬레이션</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+  font-family: 'Segoe UI', sans-serif;
+  background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
+  min-height: 100vh;
+  color: white;
+  overflow-x: hidden;
+}
+.container { max-width: 980px; margin: 0 auto; padding: 10px 12px; }
+
+h1 {
+  text-align: center;
+  font-size: clamp(1.1rem, 4vw, 1.9rem);
+  margin-bottom: 3px;
+  background: linear-gradient(90deg, #f7971e, #ffd200);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.subtitle { text-align:center; font-size:clamp(0.68rem,2.2vw,0.85rem); color:#aaa; margin-bottom:10px; }
+
+/* 화합물 선택 탭 */
+.compound-tabs {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.ctab {
+  padding: clamp(6px,1.8vw,9px) clamp(10px,3vw,18px);
+  border-radius: 50px;
+  border: 2px solid rgba(255,255,255,0.2);
+  background: rgba(255,255,255,0.07);
+  color: #ccc;
+  font-size: clamp(0.7rem,2.2vw,0.85rem);
+  font-weight: bold;
+  cursor: pointer;
+  transition: all 0.25s;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.ctab:hover { background: rgba(255,255,255,0.15); color:#fff; }
+.ctab.active {
+  background: linear-gradient(135deg, #f7971e, #ffd200);
+  color: #111;
+  border-color: #ffd200;
+  box-shadow: 0 0 14px rgba(255,210,0,0.45);
+}
+.ctab .emoji { margin-right: 4px; }
+
+/* 설명 박스 */
+.explanation-box {
+  background: rgba(255,255,255,0.07);
+  border-left: 4px solid #ffd200;
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin-bottom: 10px;
+  min-height: 64px;
+}
+.explanation-box h2 { font-size:clamp(0.8rem,2.6vw,1rem); color:#ffd200; margin-bottom:4px; line-height:1.4; }
+.explanation-box p  { font-size:clamp(0.72rem,2.1vw,0.85rem); line-height:1.6; color:#ddd; }
+
+/* 화합물 정보 카드 */
+.compound-info {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.cinfo-card {
+  background: rgba(255,255,255,0.06);
+  border: 1px solid rgba(255,255,255,0.14);
+  border-radius: 8px;
+  padding: 7px 12px;
+  font-size: clamp(0.68rem,2vw,0.8rem);
+  color: #bbb;
+  text-align: center;
+}
+.cinfo-card span { color: #ffd200; font-weight: bold; display:block; font-size:clamp(0.8rem,2.4vw,1rem); }
+
+/* 단계 인디케이터 */
+.step-indicator {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.step-dot {
+  width: clamp(26px,6.5vw,34px);
+  height: clamp(26px,6.5vw,34px);
+  border-radius: 50%;
+  background: rgba(255,255,255,0.13);
+  display: flex; align-items: center; justify-content: center;
+  font-size: clamp(0.62rem,1.9vw,0.75rem);
+  font-weight: bold;
+  cursor: pointer;
+  transition: all 0.28s;
+  border: 2px solid transparent;
+}
+.step-dot.active { background:linear-gradient(135deg,#f7971e,#ffd200); color:#111; border-color:#fff; transform:scale(1.15); }
+.step-dot.done   { background:rgba(100,220,100,0.35); border-color:#4caf50; }
+
+/* 캔버스 */
+.canvas-wrapper {
+  background: rgba(0,0,0,0.35);
+  border-radius: 12px;
+  border: 1px solid rgba(255,255,255,0.1);
+  padding: 6px;
+  margin-bottom: 10px;
+  overflow: hidden;
+}
+canvas { display:block; width:100%; height:auto; border-radius:8px; }
+
+/* 범례 */
+.legend {
+  display: flex;
+  justify-content: center;
+  gap: clamp(6px,2vw,16px);
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+.legend-item { display:flex; align-items:center; gap:4px; font-size:clamp(0.62rem,1.8vw,0.78rem); color:#ccc; }
+.legend-circle { width:clamp(11px,2.8vw,15px); height:clamp(11px,2.8vw,15px); border-radius:50%; border:2px solid rgba(255,255,255,0.35); flex-shrink:0; }
+
+/* 슬라이더 */
+.slider-area {
+  display: flex; align-items:center; gap:8px; justify-content:center; margin-bottom:8px;
+}
+.slider-area label { font-size:clamp(0.7rem,2vw,0.8rem); color:#aaa; white-space:nowrap; }
+input[type=range] {
+  -webkit-appearance:none; flex:1; max-width:200px; min-width:70px;
+  height:6px; border-radius:3px; background:rgba(255,255,255,0.2); outline:none;
+}
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance:none; width:clamp(18px,4.5vw,22px); height:clamp(18px,4.5vw,22px);
+  border-radius:50%; background:linear-gradient(135deg,#f7971e,#ffd200); cursor:pointer;
+}
+.step-label { font-size:clamp(0.75rem,2vw,0.85rem); color:#ffd200; font-weight:bold; white-space:nowrap; min-width:38px; text-align:center; }
+
+/* 컨트롤 버튼 */
+.controls { display:flex; align-items:center; justify-content:center; gap:7px; flex-wrap:wrap; margin-bottom:10px; }
+button {
+  padding: clamp(7px,1.8vw,10px) clamp(12px,3.5vw,20px);
+  border:none; border-radius:50px; cursor:pointer;
+  font-size:clamp(0.75rem,2.3vw,0.88rem); font-weight:bold;
+  transition:all 0.22s; touch-action:manipulation; -webkit-tap-highlight-color:transparent;
+}
+.btn-prev { background:rgba(255,255,255,0.13); color:white; border:1px solid rgba(255,255,255,0.28); }
+.btn-next { background:linear-gradient(135deg,#f7971e,#ffd200); color:#111; }
+.btn-next:active { transform:scale(0.95); }
+.btn-reset { background:rgba(255,80,80,0.2); color:#ff8080; border:1px solid rgba(255,80,80,0.38); }
+.btn-auto { background:rgba(100,200,255,0.18); color:#7dd3fc; border:1px solid rgba(100,200,255,0.38); }
+.btn-auto.running { background:rgba(100,200,255,0.42); }
+
+/* 정보 카드 */
+.info-grid { display:grid; grid-template-columns:repeat(5,1fr); gap:5px; margin-top:6px; }
+@media(max-width:440px){ .info-grid{ grid-template-columns:repeat(3,1fr); } }
+.info-card { background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.11); border-radius:8px; padding:clamp(6px,1.8vw,10px) 3px; text-align:center; }
+.info-card .val { font-size:clamp(1rem,3.5vw,1.35rem); font-weight:bold; color:#ffd200; }
+.info-card .lbl { font-size:clamp(0.58rem,1.7vw,0.72rem); color:#999; margin-top:1px; line-height:1.3; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>⚡ 이온결합 시뮬레이션</h1>
+  <p class="subtitle">전자 이동으로 이온이 만들어지는 과정을 직접 확인해보세요!</p>
+
+  <!-- 화합물 선택 -->
+  <div class="compound-tabs" id="compoundTabs"></div>
+
+  <!-- 화합물 정보 -->
+  <div class="compound-info" id="compoundInfo"></div>
+
+  <!-- 단계 인디케이터 -->
+  <div class="step-indicator" id="stepIndicator"></div>
+
+  <!-- 설명 -->
+  <div class="explanation-box">
+    <h2 id="stepTitle"></h2>
+    <p id="stepDesc"></p>
+  </div>
+
+  <!-- 범례 -->
+  <div class="legend" id="legend"></div>
+
+  <!-- 캔버스 -->
+  <div class="canvas-wrapper">
+    <canvas id="simCanvas"></canvas>
+  </div>
+
+  <!-- 슬라이더 -->
+  <div class="slider-area">
+    <label>단계</label>
+    <input type="range" id="stepSlider" min="0" max="4" value="0" step="1">
+    <span class="step-label" id="sliderLabel">1 / 5</span>
+  </div>
+
+  <!-- 컨트롤 -->
+  <div class="controls">
+    <button class="btn-reset" onclick="resetSim()">↺ 처음</button>
+    <button class="btn-prev"  onclick="prevStep()">◀ 이전</button>
+    <button class="btn-next"  onclick="nextStep()">다음 ▶</button>
+    <button class="btn-auto"  id="autoBtn" onclick="toggleAuto()">▶ 자동재생</button>
+  </div>
+
+  <!-- 정보 카드 -->
+  <div class="info-grid">
+    <div class="info-card"><div class="val" id="infoA">5</div><div class="lbl" id="lblA">Na 원자</div></div>
+    <div class="info-card"><div class="val" id="infoB">5</div><div class="lbl" id="lblB">Cl 원자</div></div>
+    <div class="info-card"><div class="val" id="infoAI">0</div><div class="lbl" id="lblAI">Na⁺ 이온</div></div>
+    <div class="info-card"><div class="val" id="infoBI">0</div><div class="lbl" id="lblBI">Cl⁻ 이온</div></div>
+    <div class="info-card"><div class="val" id="infoPair">0</div><div class="lbl" id="lblPair">NaCl 쌍</div></div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════
+//  화합물 데이터
+// ═══════════════════════════════════════════════
+const COMPOUNDS = {
+  NaCl: {
+    name:'NaCl', emoji:'🧂', label:'염화나트륨',
+    use:'소금, 식품 보존, 도로 제설',
+    mp:'801°C', bond:'이온결합',
+    colorA:'#ffb347', colorAIon:'#4db8ff',
+    colorB:'#b0e0b0', colorBIon:'#ff6b6b',
+    borderA:'#ff7700', borderAIon:'#0080ff',
+    borderB:'#228B22', borderBIon:'#cc0000',
+    atomA:{ sym:'Na', name:'나트륨', z:11, outer:1, config:'2,8,1', lose:1 },
+    atomB:{ sym:'Cl', name:'염소',   z:17, outer:7, config:'2,8,7', gain:1 },
+    ionA:'Na⁺', ionB:'Cl⁻',
+    radA:22, radB:26,
+    steps:[
+      { title:'🔵 1단계: Na와 Cl 원자 구조',
+        desc:'나트륨(Na)은 최외각 전자가 1개, 염소(Cl)는 7개예요. 옥텟 규칙(최외각 8개)을 채우면 안정해져요!',
+        ions:false, flight:false, bond:false, crystal:false },
+      { title:'⚡ 2단계: 전자 이동 시작!',
+        desc:'Na의 최외각 전자 1개가 Cl 쪽으로 이동하기 시작해요. 궤도를 따라 움직이는 전자를 관찰해보세요!',
+        ions:false, flight:true, bond:false, crystal:false },
+      { title:'💛 3단계: 이온 형성 완료',
+        desc:'Na → Na⁺(전자 1개 잃음), Cl → Cl⁻(전자 1개 얻음). 둘 다 최외각 8개로 안정!',
+        ions:true, flight:false, bond:false, crystal:false },
+      { title:'🔗 4단계: 정전기적 인력으로 결합',
+        desc:'Na⁺(+)와 Cl⁻(-) 사이에 쿨롱의 힘이 작용해요. 반대 전하끼리 강하게 끌어당겨요!',
+        ions:true, flight:false, bond:true, crystal:false },
+      { title:'🏆 5단계: NaCl 이온 결정 완성!',
+        desc:'Na⁺와 Cl⁻가 교대 배열된 이온 결정 구조! 우리가 먹는 소금이에요. 녹는점 801°C, 매우 단단해요.',
+        ions:true, flight:false, bond:true, crystal:true }
+    ]
+  },
+  MgO: {
+    name:'MgO', emoji:'🪨', label:'산화마그네슘',
+    use:'제산제, 내화 벽돌, 의약품',
+    mp:'2852°C', bond:'이온결합(강함)',
+    colorA:'#98e4ff', colorAIon:'#0099cc',
+    colorB:'#ffaaaa', colorBIon:'#dd2222',
+    borderA:'#0066aa', borderAIon:'#003377',
+    borderB:'#aa3333', borderBIon:'#770000',
+    atomA:{ sym:'Mg', name:'마그네슘', z:12, outer:2, config:'2,8,2', lose:2 },
+    atomB:{ sym:'O',  name:'산소',     z:8,  outer:6, config:'2,6',   gain:2 },
+    ionA:'Mg²⁺', ionB:'O²⁻',
+    radA:22, radB:24,
+    steps:[
+      { title:'🔵 1단계: Mg와 O 원자 구조',
+        desc:'마그네슘(Mg)은 최외각 전자 2개, 산소(O)는 최외각 전자 6개예요. 각각 2개를 잃고/얻으면 안정해져요!',
+        ions:false, flight:false, bond:false, crystal:false },
+      { title:'⚡ 2단계: 전자 2개 이동!',
+        desc:'Mg의 최외각 전자 2개가 O 쪽으로 이동해요. 두 개의 전자가 동시에 날아가는 걸 보세요!',
+        ions:false, flight:true, bond:false, crystal:false },
+      { title:'💛 3단계: Mg²⁺와 O²⁻ 형성',
+        desc:'Mg → Mg²⁺(전자 2개 잃음), O → O²⁻(전자 2개 얻음). 전하량이 2배라 결합이 더 강해요!',
+        ions:true, flight:false, bond:false, crystal:false },
+      { title:'🔗 4단계: 강한 이온결합',
+        desc:'2+ 와 2- 이온 사이의 쿨롱 힘은 NaCl보다 4배 강해요! 그래서 녹는점이 무려 2852°C랍니다.',
+        ions:true, flight:false, bond:true, crystal:false },
+      { title:'🏆 5단계: MgO 이온 결정!',
+        desc:'Mg²⁺와 O²⁻의 이온 결정 완성! 내화 벽돌에 쓰일 만큼 녹는점이 높고 단단해요.',
+        ions:true, flight:false, bond:true, crystal:true }
+    ]
+  },
+  CaCl2: {
+    name:'CaCl₂', emoji:'🌊', label:'염화칼슘',
+    use:'제설제, 제습제, 식품 첨가물',
+    mp:'772°C', bond:'이온결합',
+    colorA:'#ffe599', colorAIon:'#cc9900',
+    colorB:'#b0e0b0', colorBIon:'#ff6b6b',
+    borderA:'#997700', borderAIon:'#664400',
+    borderB:'#228B22', borderBIon:'#cc0000',
+    atomA:{ sym:'Ca', name:'칼슘', z:20, outer:2, config:'2,8,8,2', lose:2 },
+    atomB:{ sym:'Cl', name:'염소', z:17, outer:7, config:'2,8,7',   gain:1 },
+    ionA:'Ca²⁺', ionB:'Cl⁻',
+    radA:26, radB:24,
+    ratio:'1:2',
+    steps:[
+      { title:'🔵 1단계: Ca와 Cl 원자 구조',
+        desc:'칼슘(Ca)은 최외각 전자 2개, 염소(Cl)는 최외각 전자 7개예요. Ca 1개가 Cl 2개에 전자를 1개씩 줘요!',
+        ions:false, flight:false, bond:false, crystal:false },
+      { title:'⚡ 2단계: Ca가 Cl 2개에 전자 이동!',
+        desc:'Ca의 전자 2개가 각각 양쪽 Cl로 이동해요. Ca 1개에 Cl이 2개 붙는 1:2 비율이에요!',
+        ions:false, flight:true, bond:false, crystal:false },
+      { title:'💛 3단계: Ca²⁺와 2개의 Cl⁻ 형성',
+        desc:'Ca → Ca²⁺, Cl × 2 → 2Cl⁻. Ca²⁺ 하나가 Cl⁻ 두 개와 결합해요!',
+        ions:true, flight:false, bond:false, crystal:false },
+      { title:'🔗 4단계: 1:2 이온결합',
+        desc:'Ca²⁺ 1개와 Cl⁻ 2개가 결합해요. 전기적으로 중성(+2 + (-1)×2 = 0)을 이루어야 해요!',
+        ions:true, flight:false, bond:true, crystal:false },
+      { title:'🏆 5단계: CaCl₂ 이온 결정!',
+        desc:'CaCl₂ 결정 완성! 물에 잘 녹고 열을 내는 성질 덕분에 제설제로 많이 사용돼요.',
+        ions:true, flight:false, bond:true, crystal:true }
+    ]
+  },
+  KBr: {
+    name:'KBr', emoji:'💊', label:'브롬화칼륨',
+    use:'진정제, 사진 현상액, 의약품',
+    mp:'734°C', bond:'이온결합',
+    colorA:'#d4a8ff', colorAIon:'#9933ff',
+    colorB:'#ffd4a8', colorBIon:'#cc6600',
+    borderA:'#7700cc', borderAIon:'#440088',
+    borderB:'#995500', borderBIon:'#663300',
+    atomA:{ sym:'K',  name:'칼륨',  z:19, outer:1, config:'2,8,8,1', lose:1 },
+    atomB:{ sym:'Br', name:'브롬',  z:35, outer:7, config:'2,8,18,7', gain:1 },
+    ionA:'K⁺', ionB:'Br⁻',
+    radA:24, radB:28,
+    steps:[
+      { title:'🔵 1단계: K와 Br 원자 구조',
+        desc:'칼륨(K)은 최외각 전자 1개, 브롬(Br)은 최외각 전자 7개예요. NaCl과 같은 원리로 결합해요!',
+        ions:false, flight:false, bond:false, crystal:false },
+      { title:'⚡ 2단계: K가 전자 1개를 Br에 이동',
+        desc:'K의 최외각 전자 1개가 Br 쪽으로 이동해요. Na→Cl 과정과 비슷하죠?',
+        ions:false, flight:true, bond:false, crystal:false },
+      { title:'💛 3단계: K⁺와 Br⁻ 이온 형성',
+        desc:'K → K⁺, Br → Br⁻. 원자가 커서 이온도 Na⁺, Cl⁻보다 크지만 같은 1:1 결합!',
+        ions:true, flight:false, bond:false, crystal:false },
+      { title:'🔗 4단계: K⁺와 Br⁻ 이온결합',
+        desc:'K⁺와 Br⁻가 정전기적 인력으로 결합해요. NaCl과 구조는 같지만 이온 크기가 더 커요!',
+        ions:true, flight:false, bond:true, crystal:false },
+      { title:'🏆 5단계: KBr 이온 결정!',
+        desc:'KBr 결정 완성! 의약품의 진정제 성분으로, 사진 현상액에도 쓰이는 유용한 물질이에요.',
+        ions:true, flight:false, bond:true, crystal:true }
+    ]
+  },
+  Na2O: {
+    name:'Na₂O', emoji:'🔥', label:'산화나트륨',
+    use:'유리 제조, 세라믹, 화학 시약',
+    mp:'1275°C', bond:'이온결합',
+    colorA:'#ffb347', colorAIon:'#4db8ff',
+    colorB:'#ffaaaa', colorBIon:'#dd2222',
+    borderA:'#ff7700', borderAIon:'#0080ff',
+    borderB:'#aa3333', borderBIon:'#770000',
+    atomA:{ sym:'Na', name:'나트륨', z:11, outer:1, config:'2,8,1', lose:1 },
+    atomB:{ sym:'O',  name:'산소',   z:8,  outer:6, config:'2,6',   gain:2 },
+    ionA:'Na⁺', ionB:'O²⁻',
+    radA:20, radB:24,
+    ratio:'2:1',
+    steps:[
+      { title:'🔵 1단계: Na와 O 원자 구조',
+        desc:'나트륨(Na)은 최외각 전자 1개, 산소(O)는 최외각 전자 6개예요. O가 전자 2개를 필요로 해서 Na 2개가 필요해요!',
+        ions:false, flight:false, bond:false, crystal:false },
+      { title:'⚡ 2단계: Na 2개가 O 1개에 전자 이동!',
+        desc:'두 Na 원자가 각각 전자 1개씩을 O 하나에 줘요. 2:1 비율로 결합해요!',
+        ions:false, flight:true, bond:false, crystal:false },
+      { title:'💛 3단계: 2Na⁺와 O²⁻ 형성',
+        desc:'Na 2개 → 2Na⁺, O 1개 → O²⁻. O²⁻ 하나가 Na⁺ 두 개와 결합해요!',
+        ions:true, flight:false, bond:false, crystal:false },
+      { title:'🔗 4단계: 2:1 이온결합',
+        desc:'2Na⁺와 O²⁻의 결합으로 전기적으로 중성((+1)×2 + (-2) = 0)이 돼요!',
+        ions:true, flight:false, bond:true, crystal:false },
+      { title:'🏆 5단계: Na₂O 이온 결정!',
+        desc:'Na₂O 결정 완성! 물과 반응하면 NaOH(수산화나트륨)가 되고, 유리 제조에 활용돼요.',
+        ions:true, flight:false, bond:true, crystal:true }
+    ]
+  }
+};
+
+// ═══════════════════════════════════════════════
+//  캔버스 설정
+// ═══════════════════════════════════════════════
+const canvas = document.getElementById('simCanvas');
+const ctx = canvas.getContext('2d');
+const LW = 600, LH = 400;
+canvas.width = LW; canvas.height = LH;
+
+const COUNT = 5;
+let currentCompound = 'NaCl';
+let currentStep = 0;
+let animFrame = 0;
+let autoTimer = null;
+let isAuto = false;
+let electrons = [];   // { x,y,tx,ty,progress,done,orbitAngle,orbitR }
+let orbitAngle = 0;   // 궤도 전자 공전 각도
+
+// ═══════════════════════════════════════════════
+//  화합물 탭 생성
+// ═══════════════════════════════════════════════
+function buildCompoundTabs() {
+  const tabs = document.getElementById('compoundTabs');
+  tabs.innerHTML = '';
+  Object.entries(COMPOUNDS).forEach(([key, c]) => {
+    const btn = document.createElement('button');
+    btn.className = 'ctab' + (key === currentCompound ? ' active' : '');
+    btn.innerHTML = `<span class="emoji">${c.emoji}</span>${c.name}<br><small style="font-weight:normal;font-size:0.72em;color:inherit;opacity:0.85">${c.label}</small>`;
+    btn.onclick = () => { currentCompound = key; currentStep = 0; stopAuto(); build(); };
+    tabs.appendChild(btn);
+  });
+}
+
+// ═══════════════════════════════════════════════
+//  화합물 정보 카드
+// ═══════════════════════════════════════════════
+function buildCompoundInfo() {
+  const c = COMPOUNDS[currentCompound];
+  document.getElementById('compoundInfo').innerHTML = `
+    <div class="cinfo-card"><span>${c.name}</span>화학식</div>
+    <div class="cinfo-card"><span>${c.label}</span>이름</div>
+    <div class="cinfo-card"><span>${c.mp}</span>녹는점</div>
+    <div class="cinfo-card"><span>${c.bond}</span>결합 종류</div>
+    <div class="cinfo-card" style="max-width:220px;"><span style="font-size:0.78rem">${c.use}</span>주요 용도</div>
+  `;
+}
+
+// ═══════════════════════════════════════════════
+//  범례
+// ═══════════════════════════════════════════════
+function buildLegend() {
+  const c = COMPOUNDS[currentCompound];
+  document.getElementById('legend').innerHTML = `
+    <div class="legend-item"><div class="legend-circle" style="background:${c.colorA}"></div>${c.atomA.sym}</div>
+    <div class="legend-item"><div class="legend-circle" style="background:${c.colorAIon}"></div>${c.ionA}</div>
+    <div class="legend-item"><div class="legend-circle" style="background:${c.colorB}"></div>${c.atomB.sym}</div>
+    <div class="legend-item"><div class="legend-circle" style="background:${c.colorBIon}"></div>${c.ionB}</div>
+    <div class="legend-item"><div class="legend-circle" style="background:#ffd700;border-color:#ffd700"></div>전자(e⁻)</div>
+  `;
+}
+
+// ═══════════════════════════════════════════════
+//  단계 인디케이터
+// ═══════════════════════════════════════════════
+function buildIndicator() {
+  const cont = document.getElementById('stepIndicator');
+  const c = COMPOUNDS[currentCompound];
+  cont.innerHTML = '';
+  c.steps.forEach((s, i) => {
+    const d = document.createElement('div');
+    d.className = 'step-dot';
+    d.textContent = i + 1;
+    d.onclick = () => { currentStep = i; stopAuto(); updateStepUI(); };
+    cont.appendChild(d);
+  });
+}
+
+// ═══════════════════════════════════════════════
+//  전자 초기화 (비행용)
+// ═══════════════════════════════════════════════
+function getAtomPositions() {
+  const c = COMPOUNDS[currentCompound];
+  const spacing = 56, yStart = LH/2 - (COUNT-1)*spacing/2;
+  const isCaCl2 = currentCompound === 'CaCl2';
+  const isNa2O  = currentCompound === 'Na2O';
+
+  if (isCaCl2) {
+    // Ca 중앙, 왼쪽 Cl / 오른쪽 Cl 각각 5개씩 → Ca 5개 중앙, Cl 5+5
+    const caX = LW/2, clLX = 100, clRX = LW-100;
+    return {
+      aPositions: Array.from({length:COUNT}, (_,i)=>({ x:caX, y:yStart+i*spacing })),
+      bLPositions: Array.from({length:COUNT}, (_,i)=>({ x:clLX, y:yStart+i*spacing })),
+      bRPositions: Array.from({length:COUNT}, (_,i)=>({ x:clRX, y:yStart+i*spacing })),
+      twoB: true
+    };
+  }
+  if (isNa2O) {
+    const oX = LW/2, naLX = 100, naRX = LW-100;
+    return {
+      aLPositions: Array.from({length:COUNT}, (_,i)=>({ x:naLX, y:yStart+i*spacing })),
+      aRPositions: Array.from({length:COUNT}, (_,i)=>({ x:naRX, y:yStart+i*spacing })),
+      bPositions:  Array.from({length:COUNT}, (_,i)=>({ x:oX,   y:yStart+i*spacing })),
+      twoA: true
+    };
+  }
+
+  const aX = 80, bX = LW-80;
+  return {
+    aPositions: Array.from({length:COUNT}, (_,i)=>({ x:aX, y:yStart+i*spacing })),
+    bPositions: Array.from({length:COUNT}, (_,i)=>({ x:bX, y:yStart+i*spacing }))
+  };
+}
+
+function initElectrons() {
+  electrons = [];
+  const c = COMPOUNDS[currentCompound];
+  const pos = getAtomPositions();
+  const loseCount = c.atomA.lose;
+
+  if (pos.twoB) {
+    // CaCl2: Ca → 왼Cl / Ca → 오른Cl 각각 1개씩
+    for (let i = 0; i < COUNT; i++) {
+      const a = pos.aPositions[i];
+      const bL = pos.bLPositions[i];
+      const bR = pos.bRPositions[i];
+      electrons.push({ x:a.x-4, y:a.y, tx:bL.x+c.radB, ty:bL.y, progress:0, done:false, delay:i*0.06 });
+      electrons.push({ x:a.x+4, y:a.y, tx:bR.x-c.radB, ty:bR.y, progress:0, done:false, delay:i*0.06 });
+    }
+  } else if (pos.twoA) {
+    // Na2O: 왼Na → O / 오른Na → O
+    for (let i = 0; i < COUNT; i++) {
+      const aL = pos.aLPositions[i];
+      const aR = pos.aRPositions[i];
+      const b  = pos.bPositions[i];
+      electrons.push({ x:aL.x+c.radA, y:aL.y, tx:b.x-4, ty:b.y, progress:0, done:false, delay:i*0.06 });
+      electrons.push({ x:aR.x-c.radA, y:aR.y, tx:b.x+4, ty:b.y, progress:0, done:false, delay:i*0.06 });
+    }
+  } else {
+    for (let i = 0; i < COUNT; i++) {
+      const a = pos.aPositions[i];
+      const b = pos.bPositions[i];
+      for (let e = 0; e < loseCount; e++) {
+        const offsetY = (e - (loseCount-1)/2) * 10;
+        electrons.push({
+          x: a.x + c.radA, y: a.y + offsetY,
+          tx: b.x - c.radB, ty: b.y + offsetY,
+          progress: 0, done: false, delay: i*0.05 + e*0.03
+        });
+      }
+    }
+  }
+}
+
+// ═══════════════════════════════════════════════
+//  UI 갱신
+// ═══════════════════════════════════════════════
+function updateStepUI() {
+  const c = COMPOUNDS[currentCompound];
+  const s = c.steps[currentStep];
+  document.getElementById('stepTitle').textContent = s.title;
+  document.getElementById('stepDesc').textContent  = s.desc;
+  document.getElementById('stepSlider').value = currentStep;
+  document.getElementById('sliderLabel').textContent = `${currentStep+1} / ${c.steps.length}`;
+
+  // 정보 카드
+  const ionCount = s.ions ? COUNT : 0;
+  document.getElementById('infoA').textContent    = COUNT - (currentCompound==='Na2O' ? 0 : (s.ions?COUNT:0));
+  document.getElementById('infoB').textContent    = COUNT - (s.ions?COUNT:0);
+  document.getElementById('infoAI').textContent   = s.ions ? COUNT : 0;
+  document.getElementById('infoBI').textContent   = s.ions ? COUNT : 0;
+  document.getElementById('infoPair').textContent = s.bond ? COUNT : 0;
+
+  document.getElementById('lblA').textContent   = c.atomA.sym + ' 원자';
+  document.getElementById('lblB').textContent   = c.atomB.sym + ' 원자';
+  document.getElementById('lblAI').textContent  = c.ionA + ' 이온';
+  document.getElementById('lblBI').textContent  = c.ionB + ' 이온';
+  document.getElementById('lblPair').textContent= c.name + ' 쌍';
+
+  // 인디케이터
+  document.querySelectorAll('.step-dot').forEach((d,i)=>{
+    d.classList.remove('active','done');
+    if(i===currentStep) d.classList.add('active');
+    else if(i<currentStep) d.classList.add('done');
+  });
+
+  if (s.flight) initElectrons();
+}
+
+function build() {
+  buildCompoundTabs();
+  buildCompoundInfo();
+  buildLegend();
+  buildIndicator();
+  updateStepUI();
+}
+build();
+
+// ═══════════════════════════════════════════════
+//  유틸
+// ═══════════════════════════════════════════════
+function lighten(hex,amt){ const n=parseInt(hex.replace('#',''),16); return '#'+[n>>16,n>>8&255,n&255].map(v=>Math.min(255,v+amt).toString(16).padStart(2,'0')).join(''); }
+function darken(hex,amt){  const n=parseInt(hex.replace('#',''),16); return '#'+[n>>16,n>>8&255,n&255].map(v=>Math.max(0,v-amt).toString(16).padStart(2,'0')).join(''); }
+function easeInOut(t){ return t<0.5?2*t*t:-1+(4-2*t)*t; }
+
+// ═══════════════════════════════════════════════
+//  원자 그리기 (전자 껍질 애니메이션 포함)
+// ═══════════════════════════════════════════════
+function drawAtom(x, y, isA, isIon) {
+  const c  = COMPOUNDS[currentCompound];
+  const at = isA ? c.atomA : c.atomB;
+  const r  = isA ? c.radA  : c.radB;
+  const baseColor   = isA ? (isIon?c.colorAIon:c.colorA)   : (isIon?c.colorBIon:c.colorB);
+  const borderColor = isA ? (isIon?c.borderAIon:c.borderA) : (isIon?c.borderBIon:c.borderB);
+  const label = isA ? (isIon?c.ionA:at.sym) : (isIon?c.ionB:at.sym);
+
+  // 글로우
+  const glow = ctx.createRadialGradient(x,y,0,x,y,r*2.5);
+  glow.addColorStop(0, baseColor+'44');
+  glow.addColorStop(1,'transparent');
+  ctx.fillStyle=glow; ctx.beginPath(); ctx.arc(x,y,r*2.5,0,Math.PI*2); ctx.fill();
+
+  // 본체 그라디언트
+  const grad = ctx.createRadialGradient(x-r*0.3,y-r*0.3,r*0.05,x,y,r);
+  grad.addColorStop(0,lighten(baseColor,55));
+  grad.addColorStop(1,darken(baseColor,45));
+  ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2);
+  ctx.fillStyle=grad; ctx.fill();
+  ctx.strokeStyle=borderColor; ctx.lineWidth=2; ctx.stroke();
+
+  // ── 전자 껍질 시각화 (1단계) ──
+  if (currentStep === 0) {
+    const shells = at.config.split(',').map(Number);
+    let shellR = r + 10;
+    shells.forEach((eCount, si) => {
+      shellR += si * 2;
+      // 껍질 원
+      ctx.save();
+      ctx.globalAlpha = 0.18;
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3,3]);
+      ctx.beginPath(); ctx.arc(x,y,shellR,0,Math.PI*2); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      // 이 껍질의 전자들 (공전 애니메이션)
+      const isOuter = si === shells.length - 1;
+      for (let ei = 0; ei < eCount; ei++) {
+        const baseAngle = (ei / eCount) * Math.PI * 2;
+        // 최외각만 공전, 나머지는 고정
+        const angle = isOuter
+          ? baseAngle + orbitAngle * (si % 2 === 0 ? 1 : -1) * 0.6
+          : baseAngle + orbitAngle * 0.15 * (si % 2 === 0 ? 1 : -1);
+        const ex = x + shellR * Math.cos(angle);
+        const ey = y + shellR * Math.sin(angle);
+
+        // 최외각 전자 강조
+        if (isOuter) {
+          ctx.save();
+          ctx.globalAlpha = 0.3;
+          const eg = ctx.createRadialGradient(ex,ey,0,ex,ey,6);
+          eg.addColorStop(0,'#ffd700'); eg.addColorStop(1,'transparent');
+          ctx.fillStyle=eg; ctx.beginPath(); ctx.arc(ex,ey,6,0,Math.PI*2); ctx.fill();
+          ctx.restore();
+        }
+        ctx.beginPath(); ctx.arc(ex,ey, isOuter?3.5:2.5, 0,Math.PI*2);
+        ctx.fillStyle = isOuter ? '#ffd700' : '#aaddff';
+        ctx.fill();
+        ctx.strokeStyle = isOuter ? '#ff9900' : '#5588aa';
+        ctx.lineWidth=1; ctx.stroke();
+      }
+      shellR += 12;
+    });
+  }
+
+  // 이온 전하 기호
+  if (isIon) {
+    const charge = isA ? (c.atomA.lose===2?'2+':'+') : (c.atomB.gain===2?'2-':'−');
+    ctx.fillStyle='#fff';
+    ctx.font=`bold ${Math.round(r*0.48)}px Arial`;
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText(charge, x+r*0.6, y-r*0.6);
+  }
+
+  // 라벨
+  ctx.fillStyle='#fff';
+  ctx.font=`bold ${Math.round(r*0.52)}px Arial`;
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText(label,x,y);
+}
+
+// ═══════════════════════════════════════════════
+//  전자 (비행 중) 그리기
+// ═══════════════════════════════════════════════
+function drawElectron(x, y, size=4.5) {
+  const g = ctx.createRadialGradient(x,y,0,x,y,size*2.5);
+  g.addColorStop(0,'rgba(255,230,0,1)');
+  g.addColorStop(0.5,'rgba(255,180,0,0.7)');
+  g.addColorStop(1,'transparent');
+  ctx.fillStyle=g; ctx.beginPath(); ctx.arc(x,y,size*2.5,0,Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(x,y,size,0,Math.PI*2);
+  ctx.fillStyle='#ffd700'; ctx.fill();
+  ctx.strokeStyle='#fff'; ctx.lineWidth=1; ctx.stroke();
+}
+
+// ═══════════════════════════════════════════════
+//  결합선
+// ═══════════════════════════════════════════════
+function drawBond(x1,y1,x2,y2,pulse=1) {
+  ctx.save();
+  ctx.globalAlpha=0.48*pulse;
+  const g=ctx.createLinearGradient(x1,y1,x2,y2);
+  const c=COMPOUNDS[currentCompound];
+  g.addColorStop(0,c.colorAIon); g.addColorStop(0.5,'#ffffff'); g.addColorStop(1,c.colorBIon);
+  ctx.strokeStyle=g; ctx.lineWidth=2.5; ctx.setLineDash([5,4]);
+  ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
+  ctx.setLineDash([]); ctx.restore();
+}
+
+// ═══════════════════════════════════════════════
+//  전자 궤도 그리기 (2단계 - 비행 중)
+// ═══════════════════════════════════════════════
+function drawFlightTrail(e) {
+  if (e.progress < 0.02) return;
+  const t = easeInOut(e.progress);
+  // 지나온 경로 표시
+  ctx.save();
+  ctx.globalAlpha = 0.15;
+  ctx.strokeStyle = '#ffd700';
+  ctx.lineWidth = 1.2;
+  ctx.setLineDash([3, 5]);
+  const sx = e.x, sy = e.y;
+  const mx = (sx + e.tx)/2, my = Math.min(sy, e.ty) - 35;
+  ctx.beginPath();
+  ctx.moveTo(sx, sy);
+  ctx.quadraticCurveTo(mx, my, e.x + (e.tx-e.x)*t, e.y + (e.ty-e.y)*t + Math.sin(t*Math.PI)*(-32));
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+}
+
+// ═══════════════════════════════════════════════
+//  결정 구조 그리기
+// ═══════════════════════════════════════════════
+function drawCrystal() {
+  const c = COMPOUNDS[currentCompound];
+  const isCaCl2 = currentCompound === 'CaCl2';
+  const isNa2O  = currentCompound === 'Na2O';
+  const gx = 76, gy = 62;
+  const cx = LW/2, cy = LH/2 + 12;
+  const atoms = [];
+
+  if (isCaCl2) {
+    // Ca²⁺ 중앙, Cl⁻ 좌우
+    const rows = [{r:0,cols:3},{r:1,cols:2}];
+    rows.forEach(row => {
+      for(let col=0; col<row.cols; col++){
+        const x = cx - (row.cols-1)*gx/2 + col*gx;
+        const y = cy - gy/2 + row.r*gy;
+        atoms.push({x, y, isA:true, isIon:true});
+        atoms.push({x:x-gx*0.65, y, isA:false, isIon:true});
+        atoms.push({x:x+gx*0.65, y, isA:false, isIon:true});
+      }
+    });
+  } else if (isNa2O) {
+    for(let r=0;r<2;r++){
+      const cols=r===0?3:2;
+      for(let col=0;col<cols;col++){
+        const x=cx-(cols-1)*gx/2+col*gx;
+        const y=cy-gy/2+r*gy;
+        atoms.push({x, y, isA:false, isIon:true});
+        atoms.push({x:x-gx*0.6, y, isA:true, isIon:true});
+        atoms.push({x:x+gx*0.6, y, isA:true, isIon:true});
+      }
+    }
+  } else {
+    for(let r=0;r<2;r++){
+      const cols=r===0?3:2;
+      for(let col=0;col<cols;col++){
+        const x=cx-(cols-1)*gx/2+col*gx;
+        const y=cy-gy/2+r*gy;
+        const isA=(r+col)%2===0;
+        atoms.push({x,y,isA,isIon:true});
+      }
+    }
+  }
+
+  // 결합선
+  atoms.forEach((a,i)=>{ atoms.forEach((b,j)=>{ if(i>=j)return;
+    const dx=a.x-b.x, dy=a.y-b.y, dist=Math.sqrt(dx*dx+dy*dy);
+    if(dist<gx*1.4 && a.isA!==b.isA){
+      const p=0.5+0.3*Math.sin(animFrame*0.04+i*0.6);
+      drawBond(a.x,a.y,b.x,b.y,p);
+    }
+  }); });
+
+  atoms.forEach(a => drawAtom(a.x, a.y, a.isA, a.isIon));
+
+  // 타이틀
+  ctx.save();
+  ctx.globalAlpha = 0.88+0.12*Math.sin(animFrame*0.06);
+  ctx.fillStyle='#ffd700';
+  ctx.font=`bold ${Math.round(LW*0.038)}px Arial`;
+  ctx.textAlign='center';
+  ctx.fillText(`${c.emoji} ${c.name} 이온 결정 완성!`, LW/2, 34);
+  ctx.restore();
+
+  ctx.save(); ctx.globalAlpha=0.6;
+  ctx.fillStyle='#aef';
+  ctx.font=`${Math.round(LW*0.019)}px Arial`;
+  ctx.textAlign='center';
+  ctx.fillText(`녹는점: ${c.mp}  |  ${c.use}`, LW/2, LH-10);
+  ctx.restore();
+}
+
+// ═══════════════════════════════════════════════
+//  메인 렌더
+// ═══════════════════════════════════════════════
+function render() {
+  ctx.clearRect(0,0,LW,LH);
+  const bg=ctx.createLinearGradient(0,0,LW,LH);
+  bg.addColorStop(0,'#080820'); bg.addColorStop(1,'#121240');
+  ctx.fillStyle=bg; ctx.fillRect(0,0,LW,LH);
+
+  // 별 배경
+  ctx.save(); ctx.globalAlpha=0.1;
+  for(let i=0;i<55;i++){
+    ctx.beginPath();
+    ctx.arc((Math.sin(i*137.5)*0.5+0.5)*LW,(Math.cos(i*97.3)*0.5+0.5)*LH,Math.random()*1.2+0.3,0,Math.PI*2);
+    ctx.fillStyle='#fff'; ctx.fill();
+  }
+  ctx.restore();
+
+  const c = COMPOUNDS[currentCompound];
+  const s = c.steps[currentStep];
+
+  orbitAngle += 0.03; // 전자 공전 속도
+
+  if (s.crystal) { drawCrystal(); animFrame++; return; }
+
+  const pos = getAtomPositions();
+  const isCaCl2 = currentCompound === 'CaCl2';
+  const isNa2O  = currentCompound === 'Na2O';
+
+  // 결합선 (4단계)
+  if (s.bond) {
+    if (isCaCl2) {
+      for(let i=0;i<COUNT;i++){
+        const a=pos.aPositions[i], bL=pos.bLPositions[i], bR=pos.bRPositions[i];
+        const p=0.7+0.3*Math.sin(animFrame*0.05+i*0.8);
+        drawBond(a.x,a.y,bL.x,bL.y,p); drawBond(a.x,a.y,bR.x,bR.y,p);
+      }
+    } else if (isNa2O) {
+      for(let i=0;i<COUNT;i++){
+        const aL=pos.aLPositions[i], aR=pos.aRPositions[i], b=pos.bPositions[i];
+        const p=0.7+0.3*Math.sin(animFrame*0.05+i*0.8);
+        drawBond(aL.x,aL.y,b.x,b.y,p); drawBond(aR.x,aR.y,b.x,b.y,p);
+      }
+    } else {
+      for(let i=0;i<COUNT;i++){
+        const a=pos.aPositions[i], b=pos.bPositions[i];
+        const p=0.7+0.3*Math.sin(animFrame*0.05+i*0.8);
+        drawBond(a.x,a.y,b.x,b.y,p);
+      }
+    }
+  }
+
+  // 원자 그리기
+  if (isCaCl2) {
+    for(let i=0;i<COUNT;i++){
+      drawAtom(pos.aPositions[i].x, pos.aPositions[i].y,  true,  s.ions);
+      drawAtom(pos.bLPositions[i].x,pos.bLPositions[i].y, false, s.ions);
+      drawAtom(pos.bRPositions[i].x,pos.bRPositions[i].y, false, s.ions);
+    }
+  } else if (isNa2O) {
+    for(let i=0;i<COUNT;i++){
+      drawAtom(pos.aLPositions[i].x,pos.aLPositions[i].y, true,  s.ions);
+      drawAtom(pos.aRPositions[i].x,pos.aRPositions[i].y, true,  s.ions);
+      drawAtom(pos.bPositions[i].x, pos.bPositions[i].y,  false, s.ions);
+    }
+  } else {
+    for(let i=0;i<COUNT;i++){
+      drawAtom(pos.aPositions[i].x,pos.aPositions[i].y, true,  s.ions);
+      drawAtom(pos.bPositions[i].x,pos.bPositions[i].y, false, s.ions);
+    }
+  }
+
+  // 전자 이동 애니메이션
+  if (s.flight) {
+    let allDone = true;
+    electrons.forEach(e => {
+      if (e.progress < 1) {
+        e.progress = Math.min(1, e.progress + 0.009);
+        if (e.progress < 1) allDone = false;
+      }
+      const delay = e.delay || 0;
+      const adjProgress = Math.max(0, e.progress - delay);
+      if (adjProgress <= 0) { allDone = false; return; }
+
+      const t = easeInOut(Math.min(1, adjProgress * (1/(1-Math.min(delay,0.8)))));
+      const px = e.x + (e.tx-e.x)*t;
+      const py = e.y + (e.ty-e.y)*t + Math.sin(t*Math.PI)*(-34);
+
+      // 궤적 점선
+      ctx.save(); ctx.globalAlpha=0.18; ctx.strokeStyle='#ffd700';
+      ctx.lineWidth=1; ctx.setLineDash([3,5]);
+      ctx.beginPath(); ctx.moveTo(e.x,e.y); ctx.lineTo(px,py); ctx.stroke();
+      ctx.setLineDash([]); ctx.restore();
+
+      if (t < 1) drawElectron(px, py);
+    });
+
+    if (allDone) {
+      ctx.save();
+      ctx.globalAlpha=0.85+0.12*Math.sin(animFrame*0.1);
+      ctx.fillStyle='#ffd200';
+      ctx.font=`bold ${Math.round(LW*0.022)}px Arial`;
+      ctx.textAlign='center';
+      ctx.fillText('✔ 전자 이동 완료! "다음"을 눌러보세요', LW/2, LH-12);
+      ctx.restore();
+    }
+  }
+
+  // 3단계 안내
+  if (currentStep === 2) {
+    ctx.save();
+    ctx.globalAlpha = 0.55+0.25*Math.sin(animFrame*0.08);
+    ctx.fillStyle='#ffd700';
+    ctx.font=`bold ${Math.round(LW*0.023)}px Arial`;
+    ctx.textAlign='center';
+    ctx.fillText('e⁻ 이동 완료 → 옥텟 달성!', LW/2, LH/2);
+    ctx.restore();
+  }
+
+  animFrame++;
+}
+
+function loop(){ render(); requestAnimationFrame(loop); }
+loop();
+
+// ═══════════════════════════════════════════════
+//  컨트롤
+// ═══════════════════════════════════════════════
+function nextStep(){
+  const max = COMPOUNDS[currentCompound].steps.length-1;
+  if(currentStep<max){ currentStep++; updateStepUI(); }
+}
+function prevStep(){
+  if(currentStep>0){ currentStep--; updateStepUI(); }
+}
+function resetSim(){
+  currentStep=0; stopAuto(); updateStepUI();
+}
+function toggleAuto(){ isAuto?stopAuto():startAuto(); }
+function startAuto(){
+  isAuto=true;
+  document.getElementById('autoBtn').textContent='⏸ 일시정지';
+  document.getElementById('autoBtn').classList.add('running');
+  const max=COMPOUNDS[currentCompound].steps.length-1;
+  function tick(){
+    if(currentStep<max){ currentStep++; updateStepUI(); autoTimer=setTimeout(tick,3400); }
+    else stopAuto();
+  }
+  autoTimer=setTimeout(tick,2600);
+}
+function stopAuto(){
+  isAuto=false; clearTimeout(autoTimer);
+  document.getElementById('autoBtn').textContent='▶ 자동재생';
+  document.getElementById('autoBtn').classList.remove('running');
+}
+document.getElementById('stepSlider').addEventListener('input',function(){
+  currentStep=parseInt(this.value); stopAuto(); updateStepUI();
+});
+</script>
+</body>
+</html>
